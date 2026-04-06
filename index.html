@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mastering Data Aggregation & Window Functions</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        p { margin: 0; margin-bottom: 15px; }
+
+        body {
+            background-color: #020617;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .slide-container {
+            display: none;
+            align-items: center;
+            background-color: #0f172a;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+            flex-direction: column;
+            font-family: 'Inter', sans-serif;
+            height: 720px;
+            justify-content: center;
+            overflow: hidden;
+            padding: 50px 60px;
+            position: absolute;
+            width: 1280px;
+            transform-origin: center center;
+        }
+
+        .slide-container.active {
+            display: flex;
+        }
+
+        .slide-container::before {
+            content: '';
+            height: 100%;
+            left: 0;
+            position: absolute;
+            top: 0;
+            width: 100%;
+            z-index: 0;
+            background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.05), transparent 40%),
+                        radial-gradient(circle at bottom left, rgba(129, 140, 248, 0.05), transparent 40%);
+        }
+
+        .slide-container > * { position: relative; z-index: 1; width: 100%; }
+
+        .slide-container h1, .slide-container h2, .slide-container h3 {
+            color: #f8fafc;
+            font-family: 'Poppins', sans-serif;
+            margin: 0;
+        }
+
+        .slide-container p, .slide-container li, .slide-container .subtitle,
+        .slide-container th, .slide-container td {
+            color: #cbd5e1;
+            font-family: 'Inter', sans-serif;
+            font-size: 18px;
+            line-height: 1.5;
+        }
+
+        .slide-container h1 { font-size: 65px; line-height: 1.2; margin-bottom: 15px; }
+        .slide-container .slide-title { font-size: 36px; font-weight: 600; margin-bottom: 30px; color: #38bdf8; text-align: left;}
+        .slide-container h3 { font-size: 28px; margin-bottom: 15px; color: #f8fafc; }
+
+        .title-layout { text-align: center; }
+        .title-layout h1 span { color: #38bdf8; }
+        .title-layout .author { margin-top: 40px; font-size: 24px; color: #818cf8; font-weight: 600; }
+        
+        .content-area { display: flex; flex-direction: column; flex-grow: 1; justify-content: center; width: 100%; }
+
+        .two-column { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; width: 100%; align-items: start; }
+        .two-column.tiled > div { background-color: #1e293b; border-radius: 12px; border: 1px solid #334155; padding: 30px; }
+        .two-column.tiled h3 { color: #818cf8; margin-bottom: 15px; }
+
+        ul { list-style: none; padding: 0; margin: 0; }
+        li { margin-bottom: 12px; padding-left: 25px; position: relative; }
+        li::before { content: '→'; color: #38bdf8; position: absolute; left: 0; top: 0; font-weight: bold; }
+
+        .table-wrapper { width: 100%; overflow: hidden; border-radius: 8px; border: 1px solid #334155; }
+        table { border-collapse: collapse; width: 100%; text-align: left; background-color: #1e293b; }
+        th, td { padding: 12px 16px; border-bottom: 1px solid #334155; }
+        th { background-color: #0f172a; color: #38bdf8; font-weight: 600; font-family: 'Poppins'; }
+        tr:last-child td { border-bottom: none; }
+        td code { background-color: #020617; padding: 2px 6px; border-radius: 4px; color: #a3e635; font-family: 'Fira Code', monospace; font-size: 15px;}
+        .null-val { color: #ef4444; font-weight: 600; font-style: italic; }
+
+        .code-block {
+            background-color: #020617; border: 1px solid #334155; border-radius: 8px; padding: 15px;
+            font-family: 'Fira Code', monospace; color: #cbd5e1; font-size: 15px; line-height: 1.5; margin-bottom: 15px;
+        }
+        .kw { color: #818cf8; font-weight: 600; }
+        .fn { color: #38bdf8; }
+        .st { color: #a3e635; }
+        .cm { color: #64748b; }
+
+        .tiled-content { display: flex; gap: 30px; width: 100%; align-items: stretch;}
+        .tile { background-color: #1e293b; border-radius: 12px; border: 1px solid #334155; padding: 25px; flex: 1; text-align: center;}
+        .tile .icon { color: #38bdf8; font-size: 40px; margin-bottom: 15px; }
+        
+        .qa-layout { text-align: center; }
+        .qa-layout h2 { font-size: 80px; color: #38bdf8; }
+
+        /* Presentation Controls Styling */
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            gap: 10px;
+            background: rgba(15, 23, 42, 0.8);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .controls button {
+            background: #1e293b;
+            color: #38bdf8;
+            border: 1px solid #334155;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .controls button:hover {
+            background: #38bdf8;
+            color: #0f172a;
+        }
+    </style>
+</head>
+<body>
+
+<div class="slide-container" id="slide1">
+    <div class="title-layout">
+        <h1>Mastering <span>SQL</span> Aggregation & Window Functions</h1>
+        <p class="subtitle" style="font-size: 24px; color: #94a3b8;">From basic squashing to advanced time-traveling data analysis.</p>
+        <p class="author">Prepared by: Kushik Sahu</p>
+    </div>
+</div>
+
+<div class="slide-container" id="slide2">
+    <h2 class="slide-title">The Core Aggregate Functions & The Master Table</h2>
+    <div class="content-area">
+        <div class="two-column" style="grid-template-columns: 1.2fr 1fr; align-items: center;">
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr><th>ID</th><th>Name</th><th>Department</th><th>Salary</th><th>Bonus</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>1</td><td>Alice</td><td>HR</td><td>60000</td><td>5000</td></tr>
+                        <tr><td>2</td><td>Bob</td><td>Engineering</td><td>100000</td><td class="null-val">NULL</td></tr>
+                        <tr><td>3</td><td>Charlie</td><td>Engineering</td><td>120000</td><td>10000</td></tr>
+                        <tr><td>4</td><td>Diana</td><td>HR</td><td>65000</td><td>6000</td></tr>
+                        <tr><td>5</td><td>Eve</td><td>Sales</td><td>80000</td><td class="null-val">NULL</td></tr>
+                        <tr><td>6</td><td>Frank</td><td>Sales</td><td class="null-val">NULL</td><td>4000</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div>
+                <h3>The Big 5 Functions</h3>
+                <ul>
+                    <li><strong>SUM()</strong>: Adds values. Ignores NULLs. <em>SUM(Bonus) = 25000</em>.</li>
+                    <li><strong>AVG()</strong>: Mathematical mean. <strong>Traps beginners!</strong> It divides ONLY by non-null rows. <em>AVG(Bonus) is 25000 ÷ 4 = 6250.</em></li>
+                    <li><strong>MIN() / MAX()</strong>: Finds extremes. Ignores NULLs.</li>
+                    <li><strong>COUNT(*)</strong>: Counts every row (6).</li>
+                    <li><strong>COUNT(col)</strong>: Counts non-nulls. <em>COUNT(Bonus) = 4</em>.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide3">
+    <h2 class="slide-title">Key Caveats and Rules (The "Gotchas")</h2>
+    <div class="content-area">
+        <div class="two-column tiled" style="grid-template-columns: 1fr;">
+            <div>
+                <h3>1. The NULL Rule</h3>
+                <p>Aggregate functions (except <code>COUNT(*)</code>) completely ignore <code>NULL</code> values. They don't treat them as zero; they pretend those rows don't exist for that specific calculation.</p>
+            </div>
+            <div>
+                <h3>2. The GROUP BY Requirement</h3>
+                <p>If you want to see an aggregated value alongside a non-aggregated column, you MUST group by the non-aggregated column. The database needs to know how to split the totals (e.g., separating averages per Department).</p>
+            </div>
+            <div>
+                <h3>3. HAVING vs. WHERE</h3>
+                <p>You cannot filter data based on an aggregate function using a standard <code>WHERE</code> clause (e.g., <code>WHERE SUM(Bonus) > 10000</code> throws an error). <code>WHERE</code> filters rows <em>before</em> aggregation. To filter <em>after</em> aggregation, use <code>HAVING</code>.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide4">
+    <h2 class="slide-title">The Three Faces of COUNT()</h2>
+    <div class="content-area">
+        <div class="two-column" style="grid-template-columns: 1fr 1.5fr;">
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>ID</th><th>Name</th><th>Role</th></tr></thead>
+                    <tbody>
+                        <tr><td>1</td><td>Alice</td><td>Developer</td></tr>
+                        <tr><td>2</td><td>Bob</td><td>Developer</td></tr>
+                        <tr><td>3</td><td>Charlie</td><td>Designer</td></tr>
+                        <tr><td>4</td><td>Diana</td><td class="null-val">NULL</td></tr>
+                        <tr><td>5</td><td>Eve</td><td>Manager</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="two-column tiled" style="grid-template-columns: 1fr; gap: 15px;">
+                <div style="padding: 15px 25px;">
+                    <h3 style="font-size: 20px;"><code>COUNT(*)</code> = 5</h3>
+                    <p style="font-size: 15px; margin:0;">Answers: "How many rows exist?" Counts everything, including NULLs.</p>
+                </div>
+                <div style="padding: 15px 25px;">
+                    <h3 style="font-size: 20px;"><code>COUNT(Role)</code> = 4</h3>
+                    <p style="font-size: 15px; margin:0;">Answers: "How many rows have non-null data?" Ignores Diana's NULL row.</p>
+                </div>
+                <div style="padding: 15px 25px;">
+                    <h3 style="font-size: 20px;"><code>COUNT(DISTINCT Role)</code> = 3</h3>
+                    <p style="font-size: 15px; margin:0;">Answers: "How many unique categories exist?" Ignores Diana's NULL and ignores Bob's duplicate Developer role.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide5">
+    <h2 class="slide-title">Expressions Inside Aggregates (1/2)</h2>
+    <div class="content-area">
+        <p>You aren't restricted to single columns. The space inside the parentheses is a processing engine.</p>
+        <div class="tiled-content">
+            <div class="tile" style="text-align: left;">
+                <h3>1. Single Column</h3>
+                <p>The standard behavior. Looks down one column and aggregates non-nulls.</p>
+                <div class="code-block"><span class="fn">SUM</span>(Salary)</div>
+            </div>
+            <div class="tile" style="text-align: left;">
+                <h3>2. Math Expressions</h3>
+                <p>Calculates math row-by-row <em>before</em> aggregating.</p>
+                <div class="code-block"><span class="fn">SUM</span>(Salary + Bonus)</div>
+                <p style="font-size: 14px; color:#ef4444;">*If Bonus is NULL, the math fails and the whole row is ignored!</p>
+            </div>
+            <div class="tile" style="text-align: left;">
+                <h3>3. DISTINCT Filter</h3>
+                <p>Calculates only unique values. Rarely used outside of COUNT.</p>
+                <div class="code-block"><span class="fn">SUM</span>(<span class="kw">DISTINCT</span> Salary)</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide6">
+    <h2 class="slide-title">Expressions Inside Aggregates (2/2)</h2>
+    <div class="content-area">
+        <div class="tiled-content">
+            <div class="tile" style="text-align: left;">
+                <h3>4. Constants</h3>
+                <p>Usually just a shortcut for COUNT(*). Evaluates a fixed number per row.</p>
+                <div class="code-block"><span class="fn">COUNT</span>(1)</div>
+            </div>
+            <div class="tile" style="text-align: left;">
+                <h3>5. Nested Functions</h3>
+                <p>Fix the NULL problem! Converts NULL to 0 before calculating the average.</p>
+                <div class="code-block"><span class="fn">AVG</span>(<span class="fn">COALESCE</span>(Bonus, 0))</div>
+            </div>
+            <div class="tile" style="text-align: left;">
+                <h3>6. Conditional (Pivoting)</h3>
+                <p>The superpower. Sums or counts only specific rows without a WHERE clause.</p>
+                <div class="code-block" style="font-size: 13px;">
+                    <span class="fn">SUM</span>(<br>
+                    &nbsp;<span class="kw">CASE WHEN</span> Dept = <span class="st">'IT'</span><br>
+                    &nbsp;<span class="kw">THEN</span> Salary <span class="kw">ELSE</span> 0 <span class="kw">END</span><br>
+                    )
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide7">
+    <h2 class="slide-title">Window Functions: Squashing vs. Appending</h2>
+    <div class="content-area">
+        <div class="two-column">
+            <div>
+                <h3>The Paradigm Shift</h3>
+                <p>Standard aggregates <strong>squash</strong> rows together, losing detail. Window functions <strong>append</strong> summary data as a new column while keeping the base table intact.</p>
+                <h3 style="margin-top: 30px; color: #818cf8;">The OVER() Clause</h3>
+                <p>Adding <code>OVER()</code> transforms an aggregate into a window function. Inside it, you define the "window":</p>
+                <ul>
+                    <li><strong>PARTITION BY:</strong> The boundary. Resets calculations for each category (like a mini GROUP BY).</li>
+                    <li><strong>ORDER BY:</strong> The sequence. Essential for running totals, offsets, and rankings.</li>
+                </ul>
+            </div>
+            <div class="table-wrapper">
+                <p style="padding: 10px 15px; margin: 0; background: #0f172a; color: #38bdf8; font-weight: 600;">Standard GROUP BY (Squashed)</p>
+                <table style="border-bottom: 2px solid #334155;">
+                    <tr><th>Dept</th><th>Avg_Salary</th></tr>
+                    <tr><td>HR</td><td>62500</td></tr>
+                    <tr><td>IT</td><td>80000</td></tr>
+                </table>
+                <p style="padding: 10px 15px; margin: 0; background: #0f172a; color: #38bdf8; font-weight: 600; margin-top: 10px;">Window Function (Appended)</p>
+                <table>
+                    <tr><th>Name</th><th>Dept</th><th>Salary</th><th>Dept_Avg</th></tr>
+                    <tr><td>Alice</td><td>HR</td><td>60000</td><td>62500</td></tr>
+                    <tr><td>Bob</td><td>HR</td><td>65000</td><td>62500</td></tr>
+                    <tr><td>Diana</td><td>IT</td><td>80000</td><td>80000</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide8">
+    <h2 class="slide-title">The 3 Types & Key Gotchas</h2>
+    <div class="content-area">
+        <div class="two-column tiled">
+            <div>
+                <h3>The 3 Categories</h3>
+                <ul style="margin-bottom: 20px;">
+                    <li><strong>Aggregate:</strong> SUM, AVG, MIN, MAX. (Often used with ORDER BY to create <em>Running Totals</em>).</li>
+                    <li><strong>Value/Offset:</strong> LAG, LEAD. (Time travel, comparing current row to previous/next rows).</li>
+                    <li><strong>Ranking:</strong> ROW_NUMBER, RANK, DENSE_RANK. (Leaderboards).</li>
+                </ul>
+            </div>
+            <div>
+                <h3>The Window Gotchas</h3>
+                <ul>
+                    <li><strong>Execution Order:</strong> Window functions evaluate <em>last</em> (after WHERE, GROUP BY, HAVING). You cannot use them in a WHERE clause directly.</li>
+                    <li><strong>Filtering Requires CTEs:</strong> To filter on a window result (like finding rank #1), wrap it in a Common Table Expression first.</li>
+                    <li><strong>The Default Frame:</strong> If you use ORDER BY without a frame, SQL defaults to <code>UNBOUNDED PRECEDING AND CURRENT ROW</code> (causing running totals instead of grand totals).</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide9">
+    <h2 class="slide-title">Ranking Functions & PARTITION BY</h2>
+    <div class="content-area">
+        <div class="two-column" style="grid-template-columns: 1fr 1.2fr;">
+            <div>
+                <h3>Handling Tied Scores (90, 90, 85)</h3>
+                <ul style="margin-bottom: 30px;">
+                    <li><strong>ROW_NUMBER():</strong> Ignores ties. (1, 2, 3)</li>
+                    <li><strong>RANK():</strong> Ties share, leaves gaps. (1, 1, 3)</li>
+                    <li><strong>DENSE_RANK():</strong> Ties share, no gaps. (1, 1, 2)</li>
+                </ul>
+                <div class="code-block" style="font-size: 12px;">
+                    <span class="cm">-- Note: 'gives unique no starting</span><br>
+                    <span class="cm">-- from 1 inside dept_name'</span><br>
+                    <span class="kw">SELECT</span> e.*,<br>
+                    &nbsp;&nbsp;<span class="fn">row_number</span>() <span class="kw">over</span> (<br>
+                    &nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">partition by</span> dept_name <br>
+                    &nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">order by</span> salary <span class="kw">DESC</span> <span class="cm">-- PRO TIP!</span><br>
+                    &nbsp;&nbsp;) <span class="kw">as</span> rn<br>
+                    <span class="kw">FROM</span> employee e;
+                </div>
+                <p style="font-size: 14px; color: #fbbf24;">⚠️ <strong>Pro-Tip:</strong> Always use <code>ORDER BY</code> with <code>ROW_NUMBER()</code> or the numbering will be random!</p>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>Name</th><th>Dept</th><th>Salary</th><th><code>rn</code></th></tr></thead>
+                    <tbody>
+                        <tr><td>Alice</td><td>HR</td><td>65000</td><td><strong>1</strong></td></tr>
+                        <tr><td>Bob</td><td>HR</td><td>60000</td><td><strong>2</strong></td></tr>
+                        <tr><td>Eve</td><td>IT</td><td>85000</td><td><strong>1</strong> <em>(Reset)</em></td></tr>
+                        <tr><td>Charlie</td><td>IT</td><td>80000</td><td><strong>2</strong></td></tr>
+                        <tr><td>Diana</td><td>IT</td><td>75000</td><td><strong>3</strong></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide10">
+    <h2 class="slide-title">Time Travel: LAG & LEAD</h2>
+    <div class="content-area">
+        <div class="tiled-content">
+            <div class="tile">
+                <div class="icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                <h3>LAG(col)</h3>
+                <p>Reaches backward to the previous row. Incredible for comparing week-over-week or calculating growth.</p>
+            </div>
+            <div class="tile">
+                <div class="icon"><i class="fa-solid fa-crosshairs"></i></div>
+                <h3>CURRENT ROW</h3>
+                <p>The anchor point. Window functions evaluate logic relative to the currently active row.</p>
+            </div>
+            <div class="tile">
+                <div class="icon"><i class="fa-solid fa-forward-step"></i></div>
+                <h3>LEAD(col)</h3>
+                <p>Reaches forward to the next row. Useful for calculating the time duration between events.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide11">
+    <h2 class="slide-title">Advanced LAG / LEAD Parameters</h2>
+    <div class="content-area">
+        <div class="two-column">
+            <div>
+                <h3>Beyond the Defaults</h3>
+                <p>Most analysts only use one argument. But the function accepts three for total control:</p>
+                <div class="code-block" style="font-size: 16px;">
+                    <span class="fn">LAG</span>(column, offset, default_val)
+                </div>
+                <ul style="margin-top: 20px;">
+                    <li><strong>column:</strong> The data to grab.</li>
+                    <li><strong>offset:</strong> <em>"How far back"</em> (Default 1).</li>
+                    <li><strong>default_val:</strong> <em>"If it is null, then default value"</em> (Default NULL). Used when the jump goes out of bounds.</li>
+                </ul>
+            </div>
+            <div class="table-wrapper">
+                <p style="padding: 10px 15px; margin: 0; background: #0f172a; color: #cbd5e1; font-size: 14px;"><code>LAG(salary, 2, 0) OVER(PARTITION BY dept ORDER BY id)</code></p>
+                <table>
+                    <thead><tr><th>ID</th><th>Dept</th><th>Salary</th><th>Result</th></tr></thead>
+                    <tbody>
+                        <tr><td>1</td><td>HR</td><td>50k</td><td><strong>0</strong> <em>(Default)</em></td></tr>
+                        <tr><td>2</td><td>HR</td><td>60k</td><td><strong>0</strong> <em>(Default)</em></td></tr>
+                        <tr><td>3</td><td>HR</td><td>70k</td><td><strong>50k</strong> <em>(Grabs ID 1)</em></td></tr>
+                        <tr><td>4</td><td>IT</td><td>80k</td><td><strong>0</strong> <em>(Reset partition)</em></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide12">
+    <h2 class="slide-title">Real World: Finding 3 Consecutive Numbers</h2>
+    <div class="content-area">
+        <div class="two-column" style="grid-template-columns: 1fr 1fr;">
+            <div>
+                <p>Using a CTE to wrap window functions so we can filter them in the main query.</p>
+                <div class="code-block" style="font-size: 12px; padding: 12px;">
+                    <span class="kw">WITH</span> cte <span class="kw">AS</span> (<br>
+                    &nbsp;&nbsp;<span class="kw">SELECT</span> id, num,<br>
+                    &nbsp;&nbsp;&nbsp;&nbsp;<span class="fn">LAG</span>(num) <span class="kw">OVER</span>(<span class="kw">ORDER BY</span> id) <span class="kw">AS</span> prev,<br>
+                    &nbsp;&nbsp;&nbsp;&nbsp;<span class="fn">LEAD</span>(num) <span class="kw">OVER</span>(<span class="kw">ORDER BY</span> id) <span class="kw">AS</span> next<br>
+                    &nbsp;&nbsp;<span class="kw">FROM</span> Logs<br>
+                    )<br>
+                    <span class="kw">SELECT DISTINCT</span>(num) <span class="kw">AS</span> ConsecutiveNums<br>
+                    <span class="kw">FROM</span> cte<br>
+                    <span class="kw">WHERE</span> num = prev <span class="kw">AND</span> num = next;
+                </div>
+                <p style="font-size: 14px;"><em>*DISTINCT ensures that if a number appears 4 times, it only outputs once.</em></p>
+            </div>
+            <div class="table-wrapper">
+                <p style="padding: 10px 15px; margin: 0; background: #0f172a; color: #38bdf8; font-weight: 600;">The CTE Evaluation (Where num = prev = next)</p>
+                <table>
+                    <thead><tr><th>num</th><th>prev</th><th>next</th><th>Match?</th></tr></thead>
+                    <tbody>
+                        <tr><td>1</td><td class="null-val">NULL</td><td>1</td><td>❌</td></tr>
+                        <tr style="background-color: rgba(56, 189, 248, 0.1);"><td><strong>1</strong></td><td><strong>1</strong></td><td><strong>1</strong></td><td>✅ <strong>Match</strong></td></tr>
+                        <tr><td>1</td><td>1</td><td>2</td><td>❌</td></tr>
+                        <tr><td>2</td><td>1</td><td>1</td><td>❌</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="slide-container" id="slide13">
+    <div class="qa-layout">
+        <h2>Questions?</h2>
+        <p style="color: #cbd5e1; font-size: 24px;">Advanced SQL Analytics & Window Functions</p>
+    </div>
+</div>
+
+<div class="controls">
+    <button onclick="prevSlide()">❮ Prev</button>
+    <span id="slide-counter" style="color: white; align-self: center; margin: 0 10px; font-weight: 600;">1 / 13</span>
+    <button onclick="nextSlide()">Next ❯</button>
+    <button onclick="toggleFullScreen()"><i class="fa-solid fa-expand"></i> Fullscreen</button>
+</div>
+
+<script>
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('.slide-container');
+    const counter = document.getElementById('slide-counter');
+
+    function showSlide(index) {
+        if (index >= slides.length) currentSlide = slides.length - 1;
+        else if (index < 0) currentSlide = 0;
+        else currentSlide = index;
+
+        slides.forEach((slide, i) => {
+            if (i === currentSlide) {
+                slide.classList.add('active');
+            } else {
+                slide.classList.remove('active');
+            }
+        });
+        counter.innerText = `${currentSlide + 1} / ${slides.length}`;
+    }
+
+    function nextSlide() { showSlide(currentSlide + 1); }
+    function prevSlide() { showSlide(currentSlide - 1); }
+
+    function resizeSlides() {
+        // Calculate scale to fit the 1280x720 slides on any screen with a 5% margin
+        const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720) * 0.95;
+        slides.forEach(slide => {
+            slide.style.transform = `scale(${scale})`;
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ') nextSlide();
+        if (e.key === 'ArrowLeft') prevSlide();
+    });
+
+    function toggleFullScreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.log(`Error attempting to enable fullscreen: ${err.message}`);
+            });
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+    }
+
+    window.addEventListener('resize', resizeSlides);
+    
+    // Initialize presentation
+    resizeSlides();
+    showSlide(0);
+</script>
+
+</body>
+</html>
